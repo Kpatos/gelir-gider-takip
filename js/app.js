@@ -16,9 +16,9 @@ const PRESETS = {
   "Gece Mavisi":{bg:"#0b1020",sidebar:"#11172b",card:"#172038",text:"#e2e8f5",accent:"#5b8def",border:"#25304f",
     palet:["#5b8def","#7fb0ff","#8e7cf0","#4fb8a8","#e0b34f","#e07a56","#d46a9a","#8a93ad"]},
   "Koyu Pembe":{bg:"#1a0f16",sidebar:"#24141e",card:"#2d1a26",text:"#f3dde8",accent:"#e0568f",border:"#43283a",
-    palet:["#e0568f","#f08cb2","#f6b3cd","#c93f7a","#fbd3e2","#a8325f","#d97aa3","#8f6b7e"]},
+    palet:["#e0568f","#f08cb2","#f6b3cd","#c93f7a","#4fb8a8","#a8325f","#d97aa3","#8f6b7e"]},
   "Açık Pembe":{bg:"#fff5f9",sidebar:"#fde4ee",card:"#ffffff",text:"#3b1f2e",accent:"#e0568f",border:"#f3c4d8",
-    palet:["#e0568f","#f08cb2","#f6b3cd","#c93f7a","#fbd3e2","#a8325f","#f9c6da","#d97aa3"]}
+    palet:["#e0568f","#f08cb2","#f6b3cd","#c93f7a","#2f9e8f","#a8325f","#f9c6da","#d97aa3"]}
 };
 const VARSAYILAN = "Siyah (varsayılan)";
 
@@ -86,54 +86,221 @@ function monthList(){
   return [...set].sort().reverse();
 }
 
-/* ============ Grafikler (saf SVG) ============ */
-function donut(entries){
+/* ============ Grafikler (saf SVG, bağımlılıksız) ============ */
+let uid = 0;
+let selCat = null;   // halka grafikte seçili kategori: {tip, kat}
+let hlWrap = null;   // üzerine gelinen halka grafik
+const AY_ADI = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
+const prevMonth = m => { const d = new Date(+m.slice(0,4), +m.slice(5,7)-2, 1); return `${d.getFullYear()}-${pad(d.getMonth()+1)}`; };
+const short = (s, n = 14) => s.length > n ? s.slice(0, n-1) + "…" : s;
+
+/* Tooltip içeriği: data-tip özniteliğine HTML olarak konur (kullanıcı metni esc() ile temizlenir) */
+const tipRow = (c, l, v) => `<div class="tr"><i style="background:${c}"></i><span>${esc(l)}</span><b>${v}</b></div>`;
+const tipHtml = (title, rows) => `<div class="tt">${esc(title)}</div>${rows}`;
+const tipAttr = (title, rows) => `data-tip="${esc(tipHtml(title, rows))}"`;
+
+/* Eksen: "güzel" aralıklarla üst sınır ve çizgiler */
+function niceStep(v){
+  const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+function axis(max){
+  const step = niceStep(Math.max(max, 1) / 4);
+  const n = Math.max(1, Math.ceil(max / step - 1e-9));
+  return {step, n, top: step * n};
+}
+function gridSvg(ax, x0, x1, Y){
+  let s = "";
+  for(let k = 0; k <= ax.n; k++){
+    const y = Y(k * ax.step);
+    s += `<line class="gl${k ? "" : " base"}" x1="${x0}" x2="${x1}" y1="${y}" y2="${y}"/>` +
+         `<text class="al" x="${x0-7}" y="${y+3.5}" text-anchor="end">${k ? nfc.format(k * ax.step) : "0"}</text>`;
+  }
+  return s;
+}
+
+/* Yumuşak eğri (monoton kübik): düşüşlerde sıfırın altına taşmaz */
+function smooth(pts){
+  const n = pts.length;
+  if(n < 2) return "";
+  const f = v => +v.toFixed(2);
+  if(n === 2) return `M${f(pts[0][0])} ${f(pts[0][1])}L${f(pts[1][0])} ${f(pts[1][1])}`;
+  const dx = [], m = [], t = [];
+  for(let i = 0; i < n-1; i++){ dx[i] = pts[i+1][0] - pts[i][0]; m[i] = (pts[i+1][1] - pts[i][1]) / dx[i]; }
+  t[0] = m[0]; t[n-1] = m[n-2];
+  for(let i = 1; i < n-1; i++) t[i] = m[i-1] * m[i] <= 0 ? 0 : (m[i-1] + m[i]) / 2;
+  for(let i = 0; i < n-1; i++){
+    if(m[i] === 0){ t[i] = t[i+1] = 0; continue; }
+    const a = t[i] / m[i], b = t[i+1] / m[i], s = a*a + b*b;
+    if(s > 9){ const k = 3 / Math.sqrt(s); t[i] = k * a * m[i]; t[i+1] = k * b * m[i]; }
+  }
+  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+  for(let i = 0; i < n-1; i++){
+    d += `C${f(pts[i][0] + dx[i]/3)} ${f(pts[i][1] + t[i]*dx[i]/3)} ${f(pts[i+1][0] - dx[i]/3)} ${f(pts[i+1][1] - t[i+1]*dx[i]/3)} ${f(pts[i+1][0])} ${f(pts[i+1][1])}`;
+  }
+  return d;
+}
+
+/* ---- Halka grafik: üzerine gelince ortada detay, tıklayınca kategori filtresi ---- */
+function donut(entries, tip){
   const total = entries.reduce((a,e) => a + e[1], 0);
   if(!total) return '<p class="empty">Bu dönem için kayıt yok.</p>';
   let off = 25, circles = "", legend = "";
-  entries.forEach(([k,v],i) => {
-    const p = v/total*100, c = `var(--p${i%8})`;
-    circles += `<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${c}" stroke-width="6" stroke-dasharray="${p} ${100-p}" stroke-dashoffset="${off}"/>`;
+  entries.forEach(([k,v], i) => {
+    const p = v / total * 100, c = `var(--p${i%8})`;
+    const len = Math.max(p - (entries.length > 1 ? 0.7 : 0), 0.01);
+    const sel = selCat && selCat.tip === tip && selCat.kat === k;
+    const meta = `data-i="${i}" data-act="pickCat" data-type="${esc(tip)}" data-kat="${esc(k)}" data-name="${esc(short(k))}" data-amt="${tl(v)}" data-pct="%${Math.round(p)}"`;
+    circles += `<circle class="seg${sel ? " sel" : ""}" ${meta} cx="21" cy="21" r="15.9155" fill="none" stroke="${c}" stroke-width="6" stroke-dasharray="${len} ${100-len}" stroke-dashoffset="${off}" style="animation-delay:${i*70}ms"/>`;
     off -= p;
-    legend += `<li><i style="background:${c}"></i><span>${esc(k)}</span><b>%${Math.round(p)}</b><em>${tl(v)}</em></li>`;
+    legend += `<li class="${sel ? "sel" : ""}" role="button" tabindex="0" ${meta}><i style="background:${c}"></i><span>${esc(k)}</span><b>%${Math.round(p)}</b><em>${tl(v)}</em></li>`;
   });
-  return `<div class="donutwrap"><svg viewBox="0 0 42 42" class="donut">
+  return `<div class="donutwrap" data-total="${tl(total)}"><svg viewBox="0 0 42 42" class="donut">
     <circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--border)" stroke-width="6" opacity=".35"/>${circles}
-    <text x="21" y="21" text-anchor="middle" class="dt1">${tl(total)}</text>
-    <text x="21" y="25" text-anchor="middle" class="dt2">toplam</text></svg>
+    <text x="21" y="21.2" text-anchor="middle" class="dt1">${tl(total)}</text>
+    <text x="21" y="25.2" text-anchor="middle" class="dt2">toplam</text></svg>
     <ul class="legend">${legend}</ul></div>`;
 }
-function bars(data){ // [[etiket, değer]]
-  if(!data.length) return '<p class="empty">Henüz veri yok.</p>';
-  const W = 400, H = 210, pl = 10, pb = 30, pt = 22;
-  const max = Math.max(...data.map(d => d[1]), 1);
-  const step = (W - pl*2) / data.length, bw = Math.min(46, step*0.62);
-  let s = "";
-  data.forEach(([l,v],i) => {
-    const h = (H-pb-pt)*v/max, x = pl + step*i + (step-bw)/2, y = H-pb-h;
-    s += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="var(--accent)"/>
-      <text x="${x+bw/2}" y="${y-5}" class="bl" text-anchor="middle">${nfc.format(v)}</text>
-      <text x="${x+bw/2}" y="${H-pb+15}" class="bx" text-anchor="middle">${monthLabel(l)}</text>`;
-  });
-  return `<svg viewBox="0 0 ${W} ${H}" class="barsvg"><line x1="0" y1="${H-pb}" x2="${W}" y2="${H-pb}" stroke="var(--border)"/>${s}</svg>`;
+function catDetail(arr, tip){
+  if(!selCat || selCat.tip !== tip) return "";
+  const list = arr.filter(t => t.tip === tip && t.kat === selCat.kat).sort((a,b) => b.tarih.localeCompare(a.tarih) || b.id - a.id);
+  if(!list.length) return "";
+  const rows = list.map(t => `<tr><td>${fmtDate(t.tarih)}</td><td>${t.acik ? esc(t.acik) : '<span class="muted">—</span>'}</td><td class="num">${tl(t.tutar)}</td></tr>`).join("");
+  return `<div class="detail"><div class="row" style="justify-content:space-between">
+    <h4 style="margin:0">${esc(selCat.kat)} · ${list.length} işlem · ${tl(list.reduce((a,t) => a + t.tutar, 0))}</h4>
+    <button class="btn ghost sm" data-act="clearCat">Filtreyi kaldır</button></div>
+    <div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Açıklama</th><th class="num">Tutar</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
-function barsGroup(data){ // [[etiket, gelir, gider]]
-  if(!data.length) return '<p class="empty">Henüz veri yok.</p>';
-  const W = 400, H = 220, pl = 10, pb = 30, pt = 22;
-  const max = Math.max(...data.flatMap(d => [d[1], d[2]]), 1);
-  const step = (W - pl*2) / data.length, bw = Math.min(26, step*0.36);
+function donutHover(wrap, el){
+  const i = el ? el.dataset.i : null;
+  wrap.classList.toggle("has-hl", i !== null);
+  wrap.querySelectorAll("[data-i]").forEach(n => n.classList.toggle("hl", i !== null && n.dataset.i === i));
+  const t1 = wrap.querySelector(".dt1"), t2 = wrap.querySelector(".dt2");
+  if(!t1 || !t2) return;
+  if(el){ t1.textContent = el.dataset.amt; t2.textContent = `${el.dataset.name} · ${el.dataset.pct}`; }
+  else { t1.textContent = wrap.dataset.total; t2.textContent = "toplam"; }
+}
+
+/* ---- Çizgi grafik (alan dolgulu, üzerine gelince dikey çizgi + detay) ---- */
+function lineChart(months, series){
+  if(!months.length) return '<p class="empty">Henüz veri yok.</p>';
+  const id = ++uid, W = 440, H = 240, pl = 44, pr = 16, pt = 14, pb = 30, n = months.length;
+  const ax = axis(Math.max(...series.flatMap(s => s.vals), 1));
+  const iw = W - pl - pr;
+  const X = i => n === 1 ? pl + iw/2 : pl + iw * i / (n-1);
+  const Y = v => pt + (H - pt - pb) * (1 - v / ax.top);
+  const base = Y(0), colw = n === 1 ? iw : iw / (n-1);
+  let defs = "", paths = "", cols = "", xl = "";
+  series.forEach((s, si) => {
+    defs += `<linearGradient id="lg${id}_${si}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${s.color};stop-opacity:.32"/><stop offset="1" style="stop-color:${s.color};stop-opacity:0"/></linearGradient>`;
+    if(n > 1){
+      const d = smooth(s.vals.map((v,i) => [X(i), Y(v)]));
+      paths += `<path class="area" d="${d}L${X(n-1)} ${base}L${X(0)} ${base}Z" fill="url(#lg${id}_${si})"/>` +
+               `<path class="ln" pathLength="1" d="${d}" stroke="${s.color}"/>`;
+    }
+  });
+  months.forEach((m, i) => {
+    const x = X(i), x0 = Math.max(0, x - colw/2), x1 = Math.min(W, x + colw/2);
+    let rows = series.map(s => tipRow(s.color, s.name, tl(s.vals[i]))).join("");
+    if(series.length === 2) rows += `<div class="tr net"><span>Net</span><b>${tl(series[0].vals[i] - series[1].vals[i])}</b></div>`;
+    cols += `<g class="col"><rect class="hit" x="${x0}" y="${pt}" width="${x1-x0}" height="${H-pt-pb}" ${tipAttr(monthLong(m), rows)}/>` +
+            `<line class="guide" x1="${x}" x2="${x}" y1="${pt}" y2="${base}"/>` +
+            series.map(s => `<circle class="dot" cx="${x}" cy="${Y(s.vals[i])}" r="3.2" fill="${s.color}"/>`).join("") + `</g>`;
+    if((n - 1 - i) % 2 === 0 || n <= 6) xl += `<text class="al" x="${x}" y="${H-pb+17}" text-anchor="middle">${monthLabel(m)}</text>`;
+  });
+  const key = series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join("");
+  return `<div class="key">${key}</div><svg viewBox="0 0 ${W} ${H}" class="chart"><defs>${defs}</defs>${gridSvg(ax, pl, W-pr, Y)}${paths}${cols}${xl}</svg>`;
+}
+
+/* ---- Gruplu çubuk: aylık gelir / gider ---- */
+function barsGroup(months, gel, gid){
+  if(!months.length) return '<p class="empty">Henüz veri yok.</p>';
+  const W = 900, H = 290, pl = 52, pr = 12, pt = 14, pb = 32, n = months.length;   // tam genişlikte kullanılır, geniş çizim alanı
+  const ax = axis(Math.max(...gel, ...gid, 1)), iw = W - pl - pr, band = iw / n;
+  const Y = v => pt + (H - pt - pb) * (1 - v / ax.top), base = Y(0), bw = Math.min(34, band * 0.3);
   let s = "";
-  data.forEach(([l,g,x],i) => {
-    const cx = pl + step*i + step/2;
-    [[g,"var(--p4)",cx-bw-1],[x,"var(--accent)",cx+1]].forEach(([v,c,bx]) => {
-      const h = (H-pb-pt)*v/max, y = H-pb-h;
-      s += `<rect x="${bx}" y="${y}" width="${bw}" height="${h}" rx="3" fill="${c}"/>
-        <text x="${bx+bw/2}" y="${y-4}" class="bl" text-anchor="middle" style="font-size:8px">${v ? nfc.format(v) : ""}</text>`;
+  months.forEach((m, i) => {
+    const cx = pl + band * (i + 0.5);
+    const rows = tipRow("var(--p4)", "Gelir", tl(gel[i])) + tipRow("var(--accent)", "Gider", tl(gid[i])) +
+                 `<div class="tr net"><span>Net</span><b>${tl(gel[i] - gid[i])}</b></div>`;
+    s += `<g class="col"><rect class="hit" x="${cx-band/2}" y="${pt}" width="${band}" height="${H-pt-pb}" ${tipAttr(monthLong(m), rows)}/>`;
+    [[gel[i], "var(--p4)", cx - bw - 1.5], [gid[i], "var(--accent)", cx + 1.5]].forEach(([v, c, bx], k) => {
+      s += `<rect class="gbar" x="${bx}" y="${Y(v)}" width="${bw}" height="${Math.max(base - Y(v), 0)}" rx="3" fill="${c}" style="animation-delay:${i*50 + k*30}ms"/>`;
     });
-    s += `<text x="${cx}" y="${H-pb+15}" class="bx" text-anchor="middle">${monthLabel(l)}</text>`;
+    s += `</g>`;
+    if((n - 1 - i) % 2 === 0 || n <= 6) s += `<text class="al" x="${cx}" y="${H-pb+17}" text-anchor="middle">${monthLabel(m)}</text>`;
   });
   return `<div class="key"><span><i style="background:var(--p4)"></i>Gelir</span><span><i style="background:var(--accent)"></i>Gider</span></div>
-    <svg viewBox="0 0 ${W} ${H}" class="barsvg"><line x1="0" y1="${H-pb}" x2="${W}" y2="${H-pb}" stroke="var(--border)"/>${s}</svg>`;
+    <svg viewBox="0 0 ${W} ${H}" class="chart">${gridSvg(ax, pl, W-pr, Y)}${s}</svg>`;
+}
+
+/* ---- Yatay çubuklar: kategori karşılaştırması (geçen aya göre) ---- */
+function hbars(entries, prev){
+  if(!entries.length) return '<p class="empty">Bu dönemde gider yok.</p>';
+  const total = entries.reduce((a,e) => a + e[1], 0);
+  const max = Math.max(...entries.map(e => e[1]), ...entries.map(e => prev[e[0]] || 0), 1);
+  const key = `<div class="key"><span><i style="background:var(--accent)"></i>Bu ay</span><span><i class="mk"></i>Geçen ay</span></div>`;
+  return key + entries.map(([k, v], i) => {
+    const p = prev[k] || 0, c = `var(--p${i%8})`;
+    let d = " · geçen ay harcama yok";
+    if(p > 0){
+      const ch = (v - p) / p * 100;
+      d = Math.abs(ch) < 1 ? " · geçen ayla aynı" : ` · <span class="${ch > 0 ? "up" : "down"}">${ch > 0 ? "▲" : "▼"} %${Math.round(Math.abs(ch))}</span> geçen aya göre`;
+    }
+    const rows = tipRow(c, "Bu ay", tl(v)) + tipRow("var(--text)", "Geçen ay", tl(p));
+    return `<div class="hb" ${tipAttr(k, rows)}><div class="hbtop"><span>${esc(k)}</span><b>${tl(v)}</b></div>
+      <div class="hbtrack"><span class="hbfill" style="width:${v/max*100}%;background:${c};animation-delay:${i*60}ms"></span>${p > 0 ? `<span class="hbprev" style="left:calc(${p/max*100}% - 1px)"></span>` : ""}</div>
+      <small>%${Math.round(v/total*100)} pay${d}</small></div>`;
+  }).join("");
+}
+
+/* ---- Isı haritası: günlük harcama yoğunluğu ---- */
+function heat(arr, m){
+  const y = +m.slice(0,4), mo = +m.slice(5,7), days = new Date(y, mo, 0).getDate();
+  const off = (new Date(y, mo-1, 1).getDay() + 6) % 7;
+  const sumD = {}, cnt = {};
+  arr.filter(t => t.tip === "Gider").forEach(t => { const d = +t.tarih.slice(8,10); sumD[d] = (sumD[d] || 0) + t.tutar; cnt[d] = (cnt[d] || 0) + 1; });
+  const max = Math.max(0, ...Object.values(sumD));
+  if(!max) return '<p class="empty">Bu dönemde gider yok.</p>';
+  let cells = ["Pzt","Sal","Çar","Per","Cum","Cmt","Paz"].map(d => `<div class="hd">${d}</div>`).join("");
+  for(let i = 0; i < off; i++) cells += '<div class="hc blank"></div>';
+  const td = today();
+  for(let d = 1; d <= days; d++){
+    const v = sumD[d] || 0, iso = `${m}-${pad(d)}`;
+    const extra = v ? ` ${tipAttr(`${d} ${AY_ADI[mo-1]}`, tipRow("var(--accent)", `${cnt[d]} işlem`, tl(v)))} style="background:color-mix(in srgb,var(--accent) ${Math.round(24 + 66*v/max)}%,var(--card))"` : "";
+    cells += `<div class="hc${v ? " on" : ""}${iso === td ? " today" : ""}"${extra}>${d}</div>`;
+  }
+  return `<div class="heat">${cells}</div><div class="key" style="margin-top:12px"><span>az</span><span class="ramp"></span><span>çok</span></div>`;
+}
+
+/* ---- Yarım daire bütçe göstergesi ---- */
+function gauge(r, removable){
+  const pct = Math.min(r.oran, 1) * 100, o = Math.round(r.oran * 100);
+  const col = r.oran >= 1 ? "var(--danger)" : r.oran >= 0.8 ? "var(--warn)" : "var(--p4)";
+  const c = Math.cos(Math.PI * 0.8), s = Math.sin(Math.PI * 0.8);   // %80 uyarı işareti
+  const tick = `<line class="gtick" x1="${(50-36*c).toFixed(2)}" y1="${(50-36*s).toFixed(2)}" x2="${(50-44*c).toFixed(2)}" y2="${(50-44*s).toFixed(2)}"/>`;
+  const left = r.limit - r.harcanan;
+  return `<div class="gcard"><svg viewBox="0 0 100 56" class="gauge">
+      <path class="gtrack" pathLength="100" d="M10 50A40 40 0 0 1 90 50"/>
+      <path class="gfill" pathLength="100" d="M10 50A40 40 0 0 1 90 50" style="stroke:${col};stroke-dasharray:${pct} 100;stroke-linecap:${pct > 0 ? "round" : "butt"}"/>
+      ${tick}<text class="gt1" x="50" y="46">%${o}</text></svg>
+    <div class="gname">${esc(r.kat)}</div><div class="gsub">${tl(r.harcanan)} / ${tl(r.limit)}</div>
+    <div class="gleft" style="color:${r.oran >= 1 ? "var(--danger)" : "var(--muted)"}">${left >= 0 ? `${tl(left)} kaldı` : `${tl(-left)} aşıldı`}</div>
+    ${removable ? `<button class="btn ghost sm" data-act="rmBudget" data-kat="${esc(r.kat)}">Limiti kaldır</button>` : ""}</div>`;
+}
+
+/* ---- Rakamların sayarak yükselmesi ---- */
+function countUp(){
+  if(typeof requestAnimationFrame !== "function" || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+  document.querySelectorAll("[data-count]").forEach(el => {
+    const to = +el.dataset.count, t0 = performance.now(), dur = 650;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      el.textContent = tl(to * (1 - Math.pow(1 - k, 3)));
+      if(k < 1) requestAnimationFrame(step); else el.textContent = tl(to);
+    };
+    requestAnimationFrame(step);
+  });
 }
 
 /* ============ Bütçe ============ */
@@ -153,19 +320,23 @@ function warnings(arr){
 }
 
 /* ============ Sayfalar ============ */
-const metric = (ad, v, neg) => `<div class="metric${neg?" neg":""}"><small>${ad}</small><b>${tl(v)}</b></div>`;
+const metric = (ad, v, neg) => `<div class="metric${neg?" neg":""}"><small>${ad}</small><b data-count="${v}">${tl(v)}</b></div>`;
 
 const pages = {
   home(){
     const arr = txOf(ay), g = sum(arr,"Gelir"), x = sum(arr,"Gider"), k = g - x;
-    const trend = monthsAsc().slice(-8).map(m => [m, sum(txOf(m),"Gider")]);
+    const ms = monthsAsc().slice(-12);
+    const gauges = budgetRows(arr).slice(0, 4);
     return `<h1>Ana Sayfa</h1>
       <div class="cards">${metric("Toplam Gelir",g)}${metric("Toplam Gider",x)}${metric("Kalan Bütçe",k,k<0)}</div>
       ${warnings(arr)}
       <div class="grid2">
-        <section class="panel"><h3>Aylık Harcama Dağılımı · ${monthLong(ay)}</h3>${donut(byCat(arr,"Gider"))}</section>
-        <section class="panel"><h3>Aylık Gider Trendi</h3>${bars(trend)}</section>
-      </div>`;
+        <section class="panel"><h3>Aylık Harcama Dağılımı · ${monthLong(ay)}</h3>${donut(byCat(arr,"Gider"),"Gider")}${catDetail(arr,"Gider")}</section>
+        <section class="panel"><h3>Gelir / Gider Trendi</h3>${lineChart(ms,[
+          {name:"Gelir", color:"var(--p4)", vals:ms.map(m => sum(txOf(m),"Gelir"))},
+          {name:"Gider", color:"var(--accent)", vals:ms.map(m => sum(txOf(m),"Gider"))}])}</section>
+      </div>
+      ${gauges.length ? `<section class="panel"><h3>Bütçe Durumu · ${monthLong(ay)}</h3><div class="gauges">${gauges.map(r => gauge(r)).join("")}</div></section>` : ""}`;
   },
   add(tip){
     const cats = S.cats[tip];
@@ -201,24 +372,28 @@ const pages = {
         <div><button class="btn" type="submit">Limiti Kaydet</button></div>
       </form></section>
       <section class="panel"><h3>${monthLong(ay)} durumu</h3>
-        ${rows.length ? rows.map(r => `<div class="bud"><div class="top"><span><b>${esc(r.kat)}</b> — ${tl(r.harcanan)} / ${tl(r.limit)}</span>
-          <button class="btn ghost sm" data-act="rmBudget" data-kat="${esc(r.kat)}">Limiti kaldır</button></div>
-          <div class="bar${r.oran>=1?" over":""}"><span style="width:${Math.min(r.oran,1)*100}%"></span></div></div>`).join("")
+        ${rows.length ? `<div class="gauges">${rows.map(r => gauge(r, true)).join("")}</div>`
                       : '<p class="empty">Henüz limit belirlemedin.</p>'}
       </section>${warnings(arr)}`;
   },
   raporlar(){
     const arr = txOf(ay);
     const ms = monthsAsc();
-    const grp = ms.slice(-8).map(m => [m, sum(txOf(m),"Gelir"), sum(txOf(m),"Gider")]);
+    const gm = ms.slice(-12);
+    const prevArr = txOf(prevMonth(ay));
+    const prevCat = Object.fromEntries(byCat(prevArr, "Gider"));
     const tbl = [...ms].reverse().map(m => { const g = sum(txOf(m),"Gelir"), x = sum(txOf(m),"Gider");
       return `<tr><td>${monthLong(m)}</td><td class="num">${tl(g)}</td><td class="num">${tl(x)}</td><td class="num">${tl(g-x)}</td></tr>`; }).join("");
     return `<h1>Raporlar</h1>
       <div class="grid2">
-        <section class="panel"><h3>${monthLong(ay)} Gider Dağılımı</h3>${donut(byCat(arr,"Gider"))}</section>
-        <section class="panel"><h3>${monthLong(ay)} Gelir Dağılımı</h3>${donut(byCat(arr,"Gelir"))}</section>
+        <section class="panel"><h3>${monthLong(ay)} Gider Dağılımı</h3>${donut(byCat(arr,"Gider"),"Gider")}${catDetail(arr,"Gider")}</section>
+        <section class="panel"><h3>${monthLong(ay)} Gelir Dağılımı</h3>${donut(byCat(arr,"Gelir"),"Gelir")}${catDetail(arr,"Gelir")}</section>
       </div>
-      <section class="panel"><h3>Aylık Gelir / Gider</h3>${barsGroup(grp)}</section>
+      <section class="panel"><h3>Aylık Gelir / Gider</h3>${barsGroup(gm, gm.map(m => sum(txOf(m),"Gelir")), gm.map(m => sum(txOf(m),"Gider")))}</section>
+      <div class="grid2">
+        <section class="panel"><h3>Kategori Karşılaştırması · ${monthLong(ay)}</h3>${hbars(byCat(arr,"Gider"), prevCat)}</section>
+        <section class="panel"><h3>Günlük Harcama Yoğunluğu · ${monthLong(ay)}</h3>${heat(arr, ay)}</section>
+      </div>
       <section class="panel"><h3>Aylık Özet</h3>${ms.length ? `<div class="tablewrap"><table><thead><tr><th>Ay</th><th class="num">Gelir</th><th class="num">Gider</th><th class="num">Net</th></tr></thead><tbody>${tbl}</tbody></table></div>` : '<p class="empty">Rapor için önce işlem ekle.</p>'}
         <div class="row" style="margin-top:16px"><button class="btn" data-act="csv">Tüm işlemleri CSV indir</button></div></section>`;
   },
@@ -246,10 +421,15 @@ const pages = {
 const NAV = [["home","🏠","Ana Sayfa"],["gelir","➕","Gelir Ekle"],["gider","➖","Gider Ekle"],
              ["islemler","📋","İşlemler"],["butce","🎯","Bütçe Limitleri"],["raporlar","📊","Raporlar"],["ayarlar","⚙️","Ayarlar"]];
 
-function render(){
+function render(opts = {}){
+  hlWrap = null;
+  const tp = $("#tip"); if(tp) tp.style.display = "none";
   $("#nav").innerHTML = NAV.map(([id,ic,ad]) => `<button class="nav${id===page?" on":""}" data-act="go" data-page="${id}"><span>${ic}</span>${ad}</button>`).join("");
   $("#ay").innerHTML = monthList().map(m => `<option value="${m}"${m===ay?" selected":""}>${m}</option>`).join("");
-  $("#main").innerHTML = pages[page]();
+  const main = $("#main");
+  main.classList.toggle("still", !!opts.still);   // seçim değişince animasyon yeniden oynamasın
+  main.innerHTML = pages[page]();
+  if(!opts.still) countUp();
 }
 
 /* ============ Bildirim / dosya ============ */
@@ -289,7 +469,13 @@ function openEdit(id){
 }
 
 const acts = {
-  go(b){ page = b.dataset.page; render(); window.scrollTo(0,0); },
+  go(b){ page = b.dataset.page; selCat = null; render(); window.scrollTo(0,0); },
+  pickCat(b){
+    const tip = b.dataset.type, kat = b.dataset.kat;
+    selCat = selCat && selCat.tip === tip && selCat.kat === kat ? null : {tip, kat};
+    render({still:true});
+  },
+  clearCat(){ selCat = null; render({still:true}); },
   edit(b){ openEdit(+b.dataset.id); },
   del(b){
     const t = S.tx.find(x => x.id === +b.dataset.id); if(!t) return;
@@ -319,6 +505,33 @@ const acts = {
   }
 };
 document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if(b) acts[b.dataset.act]?.(b); });
+document.addEventListener("keydown", e => {
+  const el = e.target;
+  if((e.key === "Enter" || e.key === " ") && el.matches && el.matches("[role=button][data-act]")){ e.preventDefault(); el.click(); }
+});
+
+/* ---- Tooltip + halka grafik vurgusu (olay delegasyonu) ---- */
+function placeTip(e){
+  const t = $("#tip"), pad = 14, r = t.getBoundingClientRect();
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if(x + r.width > innerWidth - 8) x = e.clientX - r.width - pad;
+  if(y + r.height > innerHeight - 8) y = e.clientY - r.height - pad;
+  t.style.left = Math.max(8, x) + "px"; t.style.top = Math.max(8, y) + "px";
+}
+function updateTip(e){
+  const t = $("#tip"), el = e.target.closest ? e.target.closest("[data-tip]") : null;
+  if(!el){ t.style.display = "none"; return; }
+  if(t.style.display !== "block" || t.dataset.src !== el.dataset.tip){ t.innerHTML = el.dataset.tip; t.dataset.src = el.dataset.tip; t.style.display = "block"; }
+  placeTip(e);
+}
+document.addEventListener("mouseover", e => {
+  updateTip(e);
+  const w = e.target.closest ? e.target.closest(".donutwrap") : null;
+  if(hlWrap && hlWrap !== w){ donutHover(hlWrap, null); hlWrap = null; }
+  if(w){ donutHover(w, e.target.closest("[data-i]")); hlWrap = w; }
+});
+document.addEventListener("mousemove", updateTip);
+document.addEventListener("scroll", () => { $("#tip").style.display = "none"; }, true);
 
 const forms = {
   add(f){
@@ -361,7 +574,7 @@ function renderMonthSelectOnly(){
 
 document.addEventListener("change", e => {
   const el = e.target;
-  if(el.id === "ay"){ ay = el.value; render(); }
+  if(el.id === "ay"){ ay = el.value; selCat = null; render(); }
   else if(el.id === "presetSel"){
     if(PRESETS[el.value]){ S.theme = Object.assign({preset:el.value}, clone(PRESETS[el.value])); applyTheme(); save(); render(); }
   }

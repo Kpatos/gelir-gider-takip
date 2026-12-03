@@ -6,9 +6,10 @@ Sunucu yok, hesap yok, bağımlılık yok. Verilerin sadece senin tarayıcında 
 ## Özellikler
 
 - **Gelir / gider kaydı:** Kategori, tutar, tarih ve açıklama ile ekle, düzenle, sil.
-- **Ana sayfa:** Toplam gelir, gider, kalan bütçe; harcama dağılımı (halka grafik) ve aylık gider trendi.
-- **Bütçe limitleri:** Kategori bazında aylık limit koy; %80'de uyarı, aşılınca alarm.
-- **Raporlar:** Gelir/gider dağılımı, aylık özet tablosu, CSV dışa aktarma.
+- **Ana sayfa:** Toplam gelir, gider, kalan bütçe; harcama dağılımı (halka grafik), gelir/gider trendi (çizgi grafik) ve bütçe göstergeleri.
+- **Bütçe limitleri:** Kategori bazında aylık limit koy; yarım daire göstergelerle takip et, %80'de uyarı, aşılınca alarm.
+- **Raporlar:** Gelir/gider dağılımı, aylık gelir/gider çubukları, geçen aya göre kategori karşılaştırması, günlük harcama yoğunluğu (ısı haritası), aylık özet tablosu, CSV dışa aktarma.
+- **Etkileşimli grafikler:** Üzerine gelince detay kutusu, halkada kategoriye tıklayınca o kategorinin işlemleri, açılış animasyonları (sistem "hareketi azalt" ayarına saygı duyar). Hepsi bağımlılıksız, elle çizilen SVG.
 - **Tamamen özelleştirilebilir tema:** Varsayılan siyah. Hazır temalar + tüm renkleri canlı değiştirme (arka plan, yazı, vurgu, kenarlık, grafik renkleri).
 - **Kendi kategorilerin:** Gelir ve gider kategorilerini ekle/kaldır.
 - **Yedekleme:** Verileri JSON olarak indir, başka tarayıcıya/bilgisayara geri yükle.
@@ -51,6 +52,8 @@ Varsayılan hazır temaları değiştirmek veya yenisini eklemek istersen `js/ap
 ```
 
 Varsayılan kategoriler için aynı dosyadaki `DEF_CATS` nesnesini düzenleyebilirsin.
+
+> Grafik renklerinde 1. renk genel vurgu, **5. renk (gelir / olumlu durum)** olarak kullanılır. Yeni tema eklerken 5. rengi arka planından belirgin biçimde ayır.
 
 ## Proje yapısı
 
