@@ -418,14 +418,70 @@ const pages = {
           <button class="btn ghost" data-act="wipe" style="margin-left:auto">Tüm verileri sil</button></div></section>`;
   }
 };
-const NAV = [["home","🏠","Ana Sayfa"],["gelir","➕","Gelir Ekle"],["gider","➖","Gider Ekle"],
-             ["islemler","📋","İşlemler"],["butce","🎯","Bütçe Limitleri"],["raporlar","📊","Raporlar"],["ayarlar","⚙️","Ayarlar"]];
+/* ============ Kenar menü ============ */
+const ICONS = {
+  home:'<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5.5h4V20"/>',
+  in:'<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
+  out:'<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 20h14"/>',
+  list:'<path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r=".6"/>',
+  chart:'<path d="M3 3v18h18"/><path d="M8 16v-4M13 16V8M18 16v-6"/>',
+  sliders:'<path d="M4 7h9.5M18.5 7H20M4 12h3.5M12.5 12H20M4 17h11.5M20.5 17H20"/><circle cx="16" cy="7" r="2.3"/><circle cx="10" cy="12" r="2.3"/><circle cx="18" cy="17" r="2.3"/>',
+  left:'<path d="m15 6-6 6 6 6"/>',
+  right:'<path d="m9 6 6 6-6 6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  panel:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
+  wallet:'<path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H18v3"/><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M16.5 14h.01"/>'
+};
+const icon = (n, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const NAV_GROUPS = [
+  ["Genel",  [["home","home","Ana Sayfa"]]],
+  ["Kayıt",  [["gelir","in","Gelir Ekle"],["gider","out","Gider Ekle"],["islemler","list","İşlemler"]]],
+  ["Analiz", [["butce","target","Bütçe Limitleri"],["raporlar","chart","Raporlar"]]],
+  ["Sistem", [["ayarlar","sliders","Ayarlar"]]]
+];
+const UIKEY = "gelirGiderTakip_ui";   // sadece arayüz tercihi (yedeğe girmez)
+let collapsed = false;
+try{ collapsed = JSON.parse(localStorage.getItem(UIKEY) || "{}").collapsed === true; }catch(e){}
+function saveUi(){ try{ localStorage.setItem(UIKEY, JSON.stringify({collapsed})); }catch(e){} }
+
+function renderSide(){
+  const arr = txOf(ay), g = sum(arr,"Gelir"), x = sum(arr,"Gider"), k = g - x;
+  const rows = budgetRows(arr), worst = rows.length ? rows[0].oran : 0;
+  const badge = worst >= 1 ? "err" : worst >= 0.8 ? "warn" : "";
+  const yy = ay.slice(0,4), mm = +ay.slice(5,7);
+  const mFull = `${AY_ADI[mm-1]} ${yy}`, mTiny = `${AY_ADI[mm-1].slice(0,3)} ${yy.slice(2)}`;
+  const pct = g > 0 ? x / g : (x > 0 ? 1.5 : 0);
+  const note = g > 0 ? (pct > 1 ? "Harcama gelirini aştı" : `Gelirin %${Math.round(pct*100)}'i harcandı`) : (x > 0 ? "Bu ay gelir kaydı yok" : "Bu ay henüz kayıt yok");
+  const nav = NAV_GROUPS.map(([grp, items]) => `<div class="grp">${grp}</div>` + items.map(([id, ic, ad]) => {
+    const b = id === "butce" && badge ? `<span class="badge ${badge}" title="${badge === "err" ? "Bütçe aşıldı" : "Bütçe limitine yaklaşıldı"}"></span>` : "";
+    return `<button class="nav${id === page ? " on" : ""}" data-act="go" data-page="${id}" title="${ad}"${id === page ? ' aria-current="page"' : ""}>${icon(ic)}<span class="lbl">${ad}</span>${b}</button>`;
+  }).join("")).join("");
+  const opts = monthList().map(m => `<option value="${m}"${m === ay ? " selected" : ""}>${AY_ADI[+m.slice(5,7)-1]} ${m.slice(0,4)}</option>`).join("");
+  $("#side").innerHTML = `
+    <div class="brand"><span class="logo">${icon("wallet","")}</span><div class="lbl"><b>Gelir Gider</b><small>Takip</small></div></div>
+    <button class="quick" data-act="quick" title="Hızlı Ekle">${icon("plus")}<span class="lbl">Hızlı Ekle</span></button>
+    <div class="mswitch">
+      <button class="mbtn" data-act="mprev" title="Önceki ay" aria-label="Önceki ay">${icon("left","")}</button>
+      <label class="mlabel" title="${mFull}"><span class="mtxt">${mFull}</span><select id="ay" aria-label="Dönem">${opts}</select></label>
+      <button class="mbtn" data-act="mnext" title="Sonraki ay" aria-label="Sonraki ay">${icon("right","")}</button>
+    </div>
+    <div class="mtiny">${mTiny}</div>
+    <nav>${nav}</nav>
+    <div class="summary">
+      <div class="sl">Kalan bütçe · ${AY_ADI[mm-1]}</div>
+      <div class="sv${k < 0 ? " neg" : ""}">${tl(k)}</div>
+      <div class="sbar${pct >= 1 ? " over" : ""}"><span style="width:${Math.min(pct,1)*100}%"></span></div>
+      <div class="ss">${note}</div>
+    </div>
+    <button class="collapse" data-act="toggleSide" title="${collapsed ? "Menüyü genişlet" : "Menüyü daralt"}" aria-label="${collapsed ? "Menüyü genişlet" : "Menüyü daralt"}">${icon("panel")}<span class="lbl">Menüyü daralt</span></button>`;
+  document.querySelector(".app").classList.toggle("collapsed", collapsed);
+}
 
 function render(opts = {}){
   hlWrap = null;
   const tp = $("#tip"); if(tp) tp.style.display = "none";
-  $("#nav").innerHTML = NAV.map(([id,ic,ad]) => `<button class="nav${id===page?" on":""}" data-act="go" data-page="${id}"><span>${ic}</span>${ad}</button>`).join("");
-  $("#ay").innerHTML = monthList().map(m => `<option value="${m}"${m===ay?" selected":""}>${m}</option>`).join("");
+  renderSide();
   const main = $("#main");
   main.classList.toggle("still", !!opts.still);   // seçim değişince animasyon yeniden oynamasın
   main.innerHTML = pages[page]();
@@ -452,6 +508,24 @@ function budgetToast(kat, tarih){
 }
 
 /* ============ Etkileşim ============ */
+function shiftMonth(d){
+  const x = new Date(+ay.slice(0,4), +ay.slice(5,7) - 1 + d, 1);
+  ay = `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; selCat = null; render();
+}
+function openQuick(tip){
+  $("#dlg").innerHTML = `<h3>Hızlı Ekle</h3>
+    <form class="f" style="max-width:none" data-form="quick">
+      <input type="hidden" name="tip" value="${tip}">
+      <div class="segc"><button type="button" data-act="qtip" data-qtip="Gider"${tip === "Gider" ? ' class="on"' : ""}>Gider</button><button type="button" data-act="qtip" data-qtip="Gelir"${tip === "Gelir" ? ' class="on"' : ""}>Gelir</button></div>
+      <label class="fld">Kategori<select name="kat" id="qKat">${S.cats[tip].map(c => `<option>${esc(c)}</option>`).join("")}</select></label>
+      <label class="fld">Tutar (₺)<input type="number" name="tutar" id="qTutar" min="0.01" step="0.01" required placeholder="0,00"></label>
+      <label class="fld">Tarih<input type="date" name="tarih" value="${today()}" required></label>
+      <label class="fld">Açıklama (isteğe bağlı)<input type="text" name="acik" maxlength="120"></label>
+      <div class="row"><button class="btn" type="submit">Kaydet</button><button class="btn ghost" type="button" data-act="closeDlg">Vazgeç</button></div>
+    </form>`;
+  $("#dlg").showModal();
+  setTimeout(() => { const t = $("#qTutar"); if(t) t.focus(); }, 30);
+}
 function openEdit(id){
   const t = S.tx.find(x => x.id === id); if(!t) return;
   const opts = (tip, cur) => { const l = [...S.cats[tip]]; if(!l.includes(cur)) l.push(cur);
@@ -470,6 +544,16 @@ function openEdit(id){
 
 const acts = {
   go(b){ page = b.dataset.page; selCat = null; render(); window.scrollTo(0,0); },
+  mprev(){ shiftMonth(-1); },
+  mnext(){ shiftMonth(1); },
+  toggleSide(){ collapsed = !collapsed; saveUi(); renderSide(); },
+  quick(){ openQuick("Gider"); },
+  qtip(b){
+    const f = b.closest("form"), tip = b.dataset.qtip;
+    f.elements.tip.value = tip;
+    f.querySelectorAll(".segc button").forEach(x => x.classList.toggle("on", x === b));
+    $("#qKat").innerHTML = S.cats[tip].map(c => `<option>${esc(c)}</option>`).join("");
+  },
   pickCat(b){
     const tip = b.dataset.type, kat = b.dataset.kat;
     selCat = selCat && selCat.tip === tip && selCat.kat === kat ? null : {tip, kat};
@@ -551,6 +635,15 @@ const forms = {
     Object.assign(t, {tip:d.get("tip"), kat:d.get("kat"), tutar, tarih:d.get("tarih"), acik:String(d.get("acik")||"").trim()});
     save(); $("#dlg").close(); render(); toast("Güncellendi.");
   },
+  quick(f){
+    const d = new FormData(f), tip = d.get("tip"), tutar = parseFloat(d.get("tutar"));
+    if(!(tutar > 0)) return toast("Tutar 0'dan büyük olmalı.", "err");
+    const tarih = d.get("tarih") || today(), kat = d.get("kat");
+    S.tx.push({id:S.nextId++, tip, kat, tutar, acik:String(d.get("acik")||"").trim(), tarih});
+    save(); $("#dlg").close(); render();
+    toast(`${tip} kaydedildi: ${kat} — ${tl(tutar)}`);
+    if(tip === "Gider") budgetToast(kat, tarih);
+  },
   budget(f){
     const d = new FormData(f), limit = parseFloat(d.get("limit"));
     if(!(limit > 0)) return toast("Limit 0'dan büyük olmalı.", "err");
@@ -568,9 +661,7 @@ document.addEventListener("submit", e => {
   const f = e.target.closest("form[data-form]"); if(!f) return;
   e.preventDefault(); forms[f.dataset.form](f);
 });
-function renderMonthSelectOnly(){
-  $("#ay").innerHTML = monthList().map(m => `<option value="${m}"${m===ay?" selected":""}>${m}</option>`).join("");
-}
+function renderMonthSelectOnly(){ renderSide(); }
 
 document.addEventListener("change", e => {
   const el = e.target;
