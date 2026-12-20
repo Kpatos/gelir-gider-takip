@@ -1,4 +1,4 @@
-# 💰 Gelir Gider Takip
+# Gelir Gider Takip
 
 Gelir, gider ve bütçe takibi için **açık kaynak** bir uygulama.
 
