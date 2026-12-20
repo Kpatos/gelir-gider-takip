@@ -1,6 +1,6 @@
 "use strict";
 /* ============ Sabitler ============ */
-const KEY = "gelirGiderTakip_v1";
+const KEY = window.GG_STORAGE_KEY || "gelirGiderTakip_v1";   // hesaplı sürümde kullanıcıya özel anahtar (js/auth.js belirler)
 const AYLAR = ["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"];
 const RENK_KEYS = ["bg","sidebar","card","text","accent","border"];
 const RENK_ETIKET = {bg:"Arka plan",sidebar:"Kenar çubuğu",card:"Kart / kutular",text:"Yazı",accent:"Vurgu",border:"Kenarlık"};
@@ -70,7 +70,10 @@ function load(){
 let S = load();
 let page = "home";
 let ay = today().slice(0,7);
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function save(){
+  try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){}
+  if(typeof window.onGGSave === "function") window.onGGSave(S);   // buluta gönder (js/auth.js)
+}
 
 /* ============ Tema ============ */
 function applyTheme(){
@@ -420,7 +423,7 @@ const pages = {
         <button class="btn ghost" data-act="resetTheme">Varsayılana sıfırla</button></section>
       <section class="panel"><h3>🏷️ Kategoriler</h3>${catBlock("Gider")}${catBlock("Gelir")}</section>
       <section class="panel"><h3>💾 Veri</h3>
-        <p style="color:var(--muted);margin-top:0">Veriler bu tarayıcıda saklanır. Tarayıcı verilerini temizlersen silinir, o yüzden ara sıra yedek al.</p>
+        <p style="color:var(--muted);margin-top:0">Veriler hesabına bağlı olarak bulutta saklanır, istediğin cihazdan giriş yapınca aynı veriyi görürsün. Yine de ara sıra yedek almanı öneririm.</p>
         <div class="row"><button class="btn" data-act="exportJson">Yedek indir (.json)</button>
           <button class="btn ghost" data-act="importJson">Yedekten geri yükle</button>
           <button class="btn ghost" data-act="wipe" style="margin-left:auto">Tüm verileri sil</button></div></section>`;
@@ -439,7 +442,8 @@ const ICONS = {
   right:'<path d="m9 6 6 6-6 6"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   panel:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
-  wallet:'<path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H18v3"/><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M16.5 14h.01"/>'
+  wallet:'<path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H18v3"/><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M16.5 14h.01"/>',
+  logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>'
 };
 const icon = (n, cls = "ic") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 const NAV_GROUPS = [
@@ -464,7 +468,8 @@ function renderSide(){
   const nav = NAV_GROUPS.map(([grp, items]) => `<div class="grp">${grp}</div>` + items.map(([id, ic, ad]) => {
     const b = id === "butce" && badge ? `<span class="badge ${badge}" title="${badge === "err" ? "Bütçe aşıldı" : "Bütçe limitine yaklaşıldı"}"></span>` : "";
     return `<button class="nav${id === page ? " on" : ""}" data-act="go" data-page="${id}" title="${ad}"${id === page ? ' aria-current="page"' : ""}>${icon(ic)}<span class="lbl">${ad}</span>${b}</button>`;
-  }).join("")).join("");
+  }).join("")).join("") +
+    (window.GG ? `<button class="nav" data-act="logout" title="Çıkış yap · ${esc(window.GG.user.email || "")}">${icon("logout")}<span class="lbl">Çıkış yap</span></button>` : "");
   const opts = monthList().map(m => `<option value="${m}"${m === ay ? " selected" : ""}>${AY_ADI[+m.slice(5,7)-1]} ${m.slice(0,4)}</option>`).join("");
   $("#side").innerHTML = `
     <div class="brand"><span class="logo">${icon("wallet","")}</span><div class="lbl"><b>Gelir Gider</b><small>Takip</small></div></div>
@@ -555,6 +560,7 @@ const acts = {
   mprev(){ shiftMonth(-1); },
   mnext(){ shiftMonth(1); },
   toggleSide(){ collapsed = !collapsed; saveUi(); renderSide(); },
+  logout(){ if(window.GG) window.GG.logout(); },
   quick(){ openQuick("Gider"); },
   qtip(b){
     const f = b.closest("form"), tip = b.dataset.qtip;
@@ -688,7 +694,7 @@ document.addEventListener("change", e => {
         const r = JSON.parse(rd.result);
         if(!r || !Array.isArray(r.tx)) throw new Error("geçersiz");
         if(!confirm(`Yedekte ${r.tx.length} işlem var. Mevcut veriler bununla değiştirilsin mi?`)) return;
-        localStorage.setItem(KEY, JSON.stringify(r)); S = load(); applyTheme(); render(); toast("Yedek geri yüklendi.");
+        localStorage.setItem(KEY, JSON.stringify(r)); S = load(); save(); applyTheme(); render(); toast("Yedek geri yüklendi.");
       }catch(err){ toast("Bu dosya geçerli bir yedek değil.", "err"); }
     };
     rd.readAsText(file);
