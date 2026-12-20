@@ -1,7 +1,10 @@
 # 💰 Gelir Gider Takip
 
-Gelir, gider ve bütçe takibi için **açık kaynak**, kurulum gerektirmeyen, tamamen tarayıcıda çalışan bir uygulama.
-Sunucu yok, hesap yok, bağımlılık yok. Verilerin sadece senin tarayıcında kalır.
+Gelir, gider ve bütçe takibi için **açık kaynak** bir uygulama.
+
+> **Bu sürüm hesaplıdır.** Giriş **Firebase Authentication** ile yapılır, veriler **Firestore**'da kullanıcıya özel saklanır
+> (herkes yalnızca kendi verisini görür). Bu yüzden Firebase SDK'sı ek bir bağımlılıktır ve internet gerekir.
+> Hesapsız, bağımlılıksız ve tamamen yerel sürüm için ana daldaki (`main`) sürüme bak.
 
 ## Özellikler
 
@@ -16,19 +19,31 @@ Sunucu yok, hesap yok, bağımlılık yok. Verilerin sadece senin tarayıcında 
 - **Yedekleme:** Verileri JSON olarak indir, başka tarayıcıya/bilgisayara geri yükle.
 - **Sıfır bağımlılık:** Saf HTML, CSS ve JavaScript. Grafikler elle çizilen SVG. İnternet gerekmez.
 
-## Kullanım
+## Hesaplı sürümü kurma
 
-En kolayı: `index.html` dosyasına çift tıkla, tarayıcıda açılır.
+1. [Firebase Console](https://console.firebase.google.com)'da bir proje aç, bir **Web uygulaması** kaydet ve `firebaseConfig` değerlerini `js/firebase-config.js` dosyasına yaz.
+2. **Authentication → Sign-in method** bölümünde **E-posta/Şifre** ve **Google**'ı aç.
+3. **Authentication → Settings → Authorized domains** listesine yayın adresini ekle (örneğin `kullanici.github.io`).
+4. **Firestore Database**'i oluştur ve **Rules** sekmesine `firestore.rules` dosyasının içeriğini yapıştırıp yayınla. Bu adım verinin güvenliğini sağlar, atlama.
+5. Dosyaları GitHub Pages'e yükle. `login.html` giriş sayfası, `index.html` uygulamadır; giriş yoksa uygulama seni otomatik olarak `login.html`'e yönlendirir.
 
-İstersen küçük bir yerel sunucuyla da çalıştırabilirsin:
+Notlar:
+- Tarayıcı ES modüllerini `file://` ile açılan sayfalarda engeller. Yerelde denemek için küçük bir sunucu kullan (aşağıda), ayrıca `localhost` adresini de Authorized domains listesine ekle.
+- `firebaseConfig` değerleri gizli değildir, repoda durabilir. Erişimi kısıtlayan şey `firestore.rules` dosyasıdır.
+- SDK sürümü yalnızca `js/firebase-init.js` içinde tutulur.
+- Kayıt olmayı kapatmak istersen Firebase Console'da **Authentication → Settings → User actions** bölümünden kayıt oluşturmayı kapatabilirsin.
+- Hesapsız sürümden gelen yerel veri, ilk girişte "hesabına aktarılsın mı?" sorusuyla taşınır.
+- `tools/build_single.py` bu sürümde çalışmaz (modül ve Firebase bağlantısı tek dosyaya gömülmüyor).
+
+Yerel sunucu:
 
 ```bash
 python -m http.server 8000
 # tarayıcıda: http://localhost:8000
 ```
 
-> Veriler tarayıcının `localStorage` alanında saklanır. Dosyayı hep aynı tarayıcıdan aç ve
-> tarayıcı verilerini temizlemeden önce **Ayarlar → Yedek indir** ile yedek al.
+> Veriler hesabına bağlı olarak Firestore'da saklanır; tarayıcıda yalnızca bir önbellek tutulur.
+> Yine de ara sıra **Ayarlar → Yedek indir** ile yedek almanı öneririm.
 
 ### Tek dosya olarak paylaşmak
 
@@ -59,10 +74,16 @@ Varsayılan kategoriler için aynı dosyadaki `DEF_CATS` nesnesini düzenleyebil
 ## Proje yapısı
 
 ```
-index.html          Sayfa iskeleti
+index.html          Uygulama iskeleti (giriş yoksa login.html'e yönlendirir)
+login.html          Giriş / kayıt sayfası
 css/style.css       Tüm stiller (renkler CSS değişkenleriyle gelir)
 js/app.js           Uygulama mantığı, sayfalar, grafikler, tema
-tools/build_single.py   Tek dosyalık sürüm üretir (isteğe bağlı)
+js/auth.js          Uygulama kapısı ve buluta kaydetme
+js/login-auth.js    Giriş sayfasının Firebase bağlantısı
+js/firebase-init.js Firebase başlatma ve SDK sürümü
+js/firebase-config.js  Firebase proje ayarları
+firestore.rules     Firestore güvenlik kuralları
+tools/build_single.py   (bu sürümde kullanılmaz)
 ```
 
 ## Katkıda bulunma
