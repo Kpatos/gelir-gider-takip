@@ -11,7 +11,7 @@ Sunucu yok, hesap yok, bağımlılık yok. Verilerin sadece senin tarayıcında 
 - **Raporlar:** Gelir/gider dağılımı, aylık gelir/gider çubukları, geçen aya göre kategori karşılaştırması, günlük harcama yoğunluğu (ısı haritası), aylık özet tablosu, CSV dışa aktarma.
 - **Etkileşimli grafikler:** Üzerine gelince detay kutusu, halkada kategoriye tıklayınca o kategorinin işlemleri, açılış animasyonları (sistem "hareketi azalt" ayarına saygı duyar). Hepsi bağımlılıksız, elle çizilen SVG.
 - **Kenar menü:** Çizgi ikonlar, gruplu menü, ay okları (‹ ›) ile hızlı dönem değiştirme, "Hızlı Ekle" penceresi, seçili aya ait kalan bütçe özeti, bütçe aşımı rozeti ve daraltılabilir (sadece ikon) görünüm.
-- **Tamamen özelleştirilebilir tema:** Varsayılan siyah. Hazır temalar + tüm renkleri canlı değiştirme (arka plan, yazı, vurgu, kenarlık, grafik renkleri).
+- **Tamamen özelleştirilebilir tema:** Varsayılan koyu erik (mat mor vurgu). Hazır temalar (Erik, Erik Açık, Siyah, Amoled Siyah, Gece Mavisi, Koyu Pembe, Açık Pembe) + tüm renkleri canlı değiştirme (arka plan, yazı, vurgu, kenarlık, grafik renkleri).
 - **Kendi kategorilerin:** Gelir ve gider kategorilerini ekle/kaldır.
 - **Yedekleme:** Verileri JSON olarak indir, başka tarayıcıya/bilgisayara geri yükle.
 - **Sıfır bağımlılık:** Saf HTML, CSS ve JavaScript. Grafikler elle çizilen SVG. İnternet gerekmez.

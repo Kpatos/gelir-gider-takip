@@ -9,7 +9,11 @@ const DEF_CATS = {
   Gider:["Kira","Yemek-İçme","Ulaşım","Fatura","Alışveriş","Eğlence","Sağlık","Diğer"]
 };
 const PRESETS = {
-  "Siyah (varsayılan)":{bg:"#0e0e10",sidebar:"#151518",card:"#1c1c20",text:"#e4e4e7",accent:"#e0568f",border:"#2c2c33",
+  "Erik (varsayılan)":{bg:"#121014",sidebar:"#17141b",card:"#1e1a24",text:"#ece8f1",accent:"#8c70bd",border:"#2f2a38",
+    palet:["#8c70bd","#b79be0","#d7799f","#6b8de3","#5fb3a6","#e0b34f","#e07a56","#8f8a9c"]},
+  "Erik Açık":{bg:"#faf8f5",sidebar:"#ffffff",card:"#ffffff",text:"#141218",accent:"#6a528f",border:"#e4dfec",
+    palet:["#6a528f","#9b83c4","#c26a96","#4f74c9","#2f9e8f","#c9922e","#d06a45","#7b7686"]},
+  "Siyah":{bg:"#0e0e10",sidebar:"#151518",card:"#1c1c20",text:"#e4e4e7",accent:"#e0568f",border:"#2c2c33",
     palet:["#e0568f","#f08cb2","#b36bd6","#6b8de3","#4fb8a8","#e0b34f","#e07a56","#8a8a96"]},
   "Amoled Siyah":{bg:"#000000",sidebar:"#080808",card:"#111113",text:"#dcdce0",accent:"#e0568f",border:"#222226",
     palet:["#e0568f","#f08cb2","#b36bd6","#6b8de3","#4fb8a8","#e0b34f","#e07a56","#8a8a96"]},
@@ -20,7 +24,8 @@ const PRESETS = {
   "Açık Pembe":{bg:"#fff5f9",sidebar:"#fde4ee",card:"#ffffff",text:"#3b1f2e",accent:"#e0568f",border:"#f3c4d8",
     palet:["#e0568f","#f08cb2","#f6b3cd","#c93f7a","#2f9e8f","#a8325f","#f9c6da","#d97aa3"]}
 };
-const VARSAYILAN = "Siyah (varsayılan)";
+const VARSAYILAN = "Erik (varsayılan)";
+const ESKI_TEMA_ADI = {"Siyah (varsayılan)":"Siyah"};   // eski yedeklerdeki tema adı
 
 /* ============ Yardımcılar ============ */
 const $ = (s, r = document) => r.querySelector(s);
@@ -53,7 +58,10 @@ function load(){
       s.tx = r.tx.filter(t => t && t.tarih && t.tutar > 0);
       if(r.budgets && typeof r.budgets === "object") s.budgets = r.budgets;
       if(r.cats && Array.isArray(r.cats.Gelir) && Array.isArray(r.cats.Gider)) s.cats = r.cats;
-      if(themeOk(r.theme)) s.theme = r.theme;
+      if(themeOk(r.theme)){
+        s.theme = r.theme;
+        if(ESKI_TEMA_ADI[s.theme.preset]) s.theme.preset = ESKI_TEMA_ADI[s.theme.preset];
+      }
       s.nextId = Math.max(r.nextId || 1, ...s.tx.map(t => t.id + 1), 1);
     }
   }catch(e){}
@@ -341,7 +349,7 @@ const pages = {
   add(tip){
     const cats = S.cats[tip];
     return `<h1>${tip} Ekle</h1>
-      <section class="panel"><form class="f" data-form="add" data-tip="${tip}">
+      <section class="panel"><form class="f" data-form="add" data-tur="${tip}">
         <label class="fld">Kategori<select name="kat">${cats.map(c => `<option>${esc(c)}</option>`).join("")}</select></label>
         <label class="fld">Tutar (₺)<input type="number" name="tutar" min="0.01" step="0.01" required placeholder="0,00"></label>
         <label class="fld">Tarih<input type="date" name="tarih" value="${today()}" required></label>
@@ -400,8 +408,8 @@ const pages = {
   ayarlar(){
     const t = S.theme;
     const catBlock = tip => `<h4>${tip} kategorileri</h4>
-      <div class="chips">${S.cats[tip].map(c => `<span class="chip">${esc(c)}<button title="Kaldır" data-act="rmCat" data-tip="${tip}" data-kat="${esc(c)}">×</button></span>`).join("")}</div>
-      <form class="row" data-form="addCat" data-tip="${tip}"><input type="text" name="kat" placeholder="Yeni kategori" maxlength="30" required style="max-width:240px"><button class="btn sm" type="submit">Ekle</button></form>`;
+      <div class="chips">${S.cats[tip].map(c => `<span class="chip">${esc(c)}<button title="Kaldır" data-act="rmCat" data-tur="${tip}" data-kat="${esc(c)}">×</button></span>`).join("")}</div>
+      <form class="row" data-form="addCat" data-tur="${tip}"><input type="text" name="kat" placeholder="Yeni kategori" maxlength="30" required style="max-width:240px"><button class="btn sm" type="submit">Ekle</button></form>`;
     return `<h1>Ayarlar</h1>
       <section class="panel"><h3>🎨 Tema</h3>
         <label class="fld" style="max-width:300px">Hazır tema
@@ -569,9 +577,9 @@ const acts = {
   closeDlg(){ $("#dlg").close(); },
   rmBudget(b){ delete S.budgets[b.dataset.kat]; save(); render(); },
   rmCat(b){
-    const l = S.cats[b.dataset.tip];
+    const l = S.cats[b.dataset.tur];
     if(l.length <= 1) return toast("En az bir kategori kalmalı.", "err");
-    S.cats[b.dataset.tip] = l.filter(c => c !== b.dataset.kat); save(); render();
+    S.cats[b.dataset.tur] = l.filter(c => c !== b.dataset.kat); save(); render();
   },
   resetTheme(){ S.theme = Object.assign({preset:VARSAYILAN}, clone(PRESETS[VARSAYILAN])); applyTheme(); save(); render(); },
   csv(){
@@ -619,7 +627,7 @@ document.addEventListener("scroll", () => { $("#tip").style.display = "none"; },
 
 const forms = {
   add(f){
-    const tip = f.dataset.tip, d = new FormData(f), tutar = parseFloat(d.get("tutar"));
+    const tip = f.dataset.tur, d = new FormData(f), tutar = parseFloat(d.get("tutar"));
     if(!(tutar > 0)) return toast("Tutar 0'dan büyük olmalı.", "err");
     const tarih = d.get("tarih") || today(), kat = d.get("kat");
     S.tx.push({id:S.nextId++, tip, kat, tutar, acik:String(d.get("acik")||"").trim(), tarih});
@@ -651,7 +659,7 @@ const forms = {
     toast(`${d.get("kat")} için aylık limit ${tl(limit)} olarak ayarlandı.`);
   },
   addCat(f){
-    const tip = f.dataset.tip, ad = String(new FormData(f).get("kat")).trim();
+    const tip = f.dataset.tur, ad = String(new FormData(f).get("kat")).trim();
     if(!ad) return;
     if(S.cats[tip].some(c => c.toLowerCase() === ad.toLowerCase())) return toast("Bu kategori zaten var.", "err");
     S.cats[tip].push(ad); save(); render();
