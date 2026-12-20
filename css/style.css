@@ -282,4 +282,9 @@ main:not(.still)>*:nth-child(5){animation-delay:128ms}
 main:not(.still)>*:nth-child(6){animation-delay:160ms}
 main:not(.still)>*:nth-child(n+7){animation-delay:192ms}
 
+/* ===== Hesap kapısı: giriş doğrulanıp veri gelene kadar uygulama gizli ===== */
+body:not(.gg-hazir) .app{visibility:hidden}
+#ggYukle{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;color:var(--muted);font-weight:600}
+body.gg-hazir #ggYukle{display:none}
+
 @media (prefers-reduced-motion:reduce){.app *{animation:none!important;transition:none!important}}
